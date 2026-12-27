@@ -6349,6 +6349,32 @@ class PlayerViewModel(
   // Scrubs (seekbar drag and horizontal swipe) seek live on every move from a background
   // worker instead, see [ScrubSeek].
 
+  internal fun applyVoicePlan(commands: VoicePlaybackPlan, generation: Long): Boolean {
+    if (!PlaybackSession.isCurrentGeneration(generation) || !aiPreferences.enabled.get() ||
+      !aiPreferences.voiceControls.get()
+    ) return false
+    fun track(tracks: List<TrackNode>, code: String): TrackNode? {
+      val language = Locale.forLanguageTag(code)
+      val tags = setOfNotNull(code, runCatching { language.getISO3Language() }.getOrNull()?.takeIf { it.isNotBlank() })
+      return tracks.firstOrNull {
+        it.id > 0 && it.lang?.lowercase(Locale.ROOT)?.substringBefore('-')?.substringBefore('_') in tags
+      }
+    }
+    // Resolve every track before dispatching any part of a combined request.
+    val audio = commands.audio?.let { track(audioTracks.value, it) ?: return false }
+    val subtitle = commands.subtitles?.takeUnless { it == "off" }?.let {
+      track(subtitleTracks.value, it) ?: return false
+    }
+    if (commands.speed != null && MpvConfigOverridePolicy.isOwnedByMpvConf("speed")) return false
+    audio?.let(::selectAudioTrack)
+    if (commands.subtitles == "off") disableSubtitles()
+    subtitle?.let { selectPrimarySubtitle(it.id) }
+    commands.speed?.let { setGesturePlaybackSpeed(it, generation) }
+    commands.seek?.let(::seekBy)
+    commands.play?.let { if (it) unpause() else pause() }
+    return true
+  }
+
   fun seekBy(offset: Int) {
     cancelFrameSeek()
     cancelScrubSeeks()
@@ -9924,4 +9950,39 @@ fun <T> Flow<T>.collectAsState(
 private fun String.md5(): String {
   val digest = MessageDigest.getInstance("MD5").digest(toByteArray())
   return digest.joinToString("") { byte -> "%02x".format(byte) }
+}
+
+internal data class VoicePlaybackPlan(
+  val play: Boolean? = null,
+  val seek: Int? = null,
+  val speed: Float? = null,
+  val audio: String? = null,
+  val subtitles: String? = null,
+) {
+  companion object {
+    fun parse(response: String): VoicePlaybackPlan? {
+      if (response.length > 128) return null
+      val parts = response.split(',')
+      if (parts.size !in 1..4) return null
+      var plan = VoicePlaybackPlan()
+      for (part in parts) {
+        val command = part.trim()
+        val action = command.substringBefore(' ')
+        val value = command.substringAfter(' ', "")
+        val language = value.matches(Regex("[a-z]{2}"))
+        plan = when {
+          command in setOf("play", "pause") && plan.play == null -> plan.copy(play = command == "play")
+          action == "audio" && plan.audio == null && language -> plan.copy(audio = value)
+          action == "subtitles" && plan.subtitles == null && (language || value == "off") ->
+            plan.copy(subtitles = value)
+          action == "seek" && plan.seek == null ->
+            plan.copy(seek = value.toIntOrNull()?.takeIf { it in -3600..3600 && it != 0 } ?: return null)
+          action == "speed" && plan.speed == null ->
+            plan.copy(speed = value.toFloatOrNull()?.takeIf { it in 0.25f..4f } ?: return null)
+          else -> return null
+        }
+      }
+      return plan
+    }
+  }
 }

@@ -29,6 +29,7 @@ enum class AiProvider(
   OPENROUTER("OpenRouter"),
   TOGETHER("Together"),
   CUSTOM_OPENAI("Custom OpenAI-compatible"),
+  CHATGPT("ChatGPT"),
 }
 
 /** Always off and ignores restored values, so a distribution can omit a feature outright. */
@@ -80,6 +81,8 @@ class AiPreferences(
 
   private val openCodeSelectedModel = preferenceStore.getString("ai_selected_model_opencode", "")
   private val groqSelectedModel = preferenceStore.getString("ai_selected_model_groq", "")
+  private val chatGptModel = preferenceStore.getString("ai_selected_model_chatgpt", "")
+  private val chatGptModels = preferenceStore.getString("ai_available_models_chatgpt", "[]")
   private val openAiSelectedModel = preferenceStore.getString("ai_selected_model_openai", "")
   private val anthropicSelectedModel = preferenceStore.getString("ai_selected_model_anthropic", "")
   private val openRouterSelectedModel = preferenceStore.getString("ai_selected_model_openrouter", "")
@@ -123,6 +126,7 @@ class AiPreferences(
   val subtitleTranslationEnabled = preferenceStore.getBoolean("ai_subtitle_translation_enabled", false)
 
   // Real-time subtitle generation (speech-to-text while playing)
+  val voiceControls = preferenceStore.getBoolean("ai_voice_controls", false)
   val realtimeSubsEnabled = preferenceStore.getBoolean("ai_realtime_subs_enabled", true)
   val subtitleTranslationFirstTime = preferenceStore.getBoolean("ai_subtitle_translation_first_time", true)
 
@@ -130,7 +134,7 @@ class AiPreferences(
 
   init {
     val currentProvider = provider.get()
-    if (currentProvider != AiProvider.CUSTOM_OPENAI) {
+    if (currentProvider !in setOf(AiProvider.CUSTOM_OPENAI, AiProvider.CHATGPT)) {
       val providerModel = selectedModelFor(currentProvider)
       if (providerModel.get().isBlank() && selectedModel.get().isNotBlank()) {
         providerModel.set(selectedModel.get())
@@ -155,6 +159,7 @@ class AiPreferences(
     when (provider) {
       AiProvider.OPENCODE -> openCodeSelectedModel
       AiProvider.GROQ -> groqSelectedModel
+      AiProvider.CHATGPT -> chatGptModel
       AiProvider.OPENAI -> openAiSelectedModel
       AiProvider.ANTHROPIC -> anthropicSelectedModel
       AiProvider.OPENROUTER -> openRouterSelectedModel
@@ -166,6 +171,7 @@ class AiPreferences(
     when (provider) {
       AiProvider.OPENCODE -> openCodeAvailableModels
       AiProvider.GROQ -> groqAvailableModels
+      AiProvider.CHATGPT -> chatGptModels
       AiProvider.OPENAI -> openAiAvailableModels
       AiProvider.ANTHROPIC -> anthropicAvailableModels
       AiProvider.OPENROUTER -> openRouterAvailableModels

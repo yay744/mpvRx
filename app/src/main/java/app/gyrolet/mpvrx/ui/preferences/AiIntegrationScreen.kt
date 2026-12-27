@@ -40,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -140,6 +141,9 @@ object AiIntegrationScreen : ScrollableSettingsScreen {
 
     val enabled by preferences.enabled.collectAsState()
     val provider by preferences.provider.collectAsState()
+    val chatSession by aiService.browserLogin.session.collectAsState()
+    var loginJob by androidx.compose.runtime.remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var loginStatus by androidx.compose.runtime.remember { mutableStateOf<Int?>(null) }
     val openCodeKey by preferences.openCodeApiKey.collectAsState()
     val groqKey by preferences.groqApiKey.collectAsState()
     val openaiKey by preferences.openaiApiKey.collectAsState()
@@ -181,6 +185,7 @@ object AiIntegrationScreen : ScrollableSettingsScreen {
       when (provider) {
         AiProvider.OPENCODE -> openCodeKey
         AiProvider.GROQ -> groqKey
+        AiProvider.CHATGPT -> chatSession
         AiProvider.OPENAI -> openaiKey
         AiProvider.ANTHROPIC -> anthropicKey
         AiProvider.OPENROUTER -> openrouterKey
@@ -264,6 +269,9 @@ object AiIntegrationScreen : ScrollableSettingsScreen {
       isVerifyingModel = false
       verifyResult = null
       verifyModelResult = null
+      loginJob?.cancel()
+      loginJob = null
+      loginStatus = null
       showApiKey = false
       val stored = preferences.availableModelsFor(provider).get()
       if (stored.isNotBlank() && stored != "[]") {
@@ -441,7 +449,7 @@ object AiIntegrationScreen : ScrollableSettingsScreen {
                 else -> null
               }
 
-            if (apiKeyInfo != null) {
+            if (apiKeyInfo != null || provider == AiProvider.CHATGPT) {
               item {
                 PreferenceSectionHeader(
                   position = PreferenceSectionPosition.Middle,
@@ -450,7 +458,75 @@ object AiIntegrationScreen : ScrollableSettingsScreen {
                 )
               }
 
-              item {
+              if (provider in setOf(AiProvider.CHATGPT, AiProvider.OPENROUTER, AiProvider.OPENCODE)) {
+                item {
+                  PreferenceCard {
+                    val router = provider == AiProvider.OPENROUTER
+                    val console = provider == AiProvider.OPENCODE
+                    val connected = !console && activeApiKey.isNotBlank()
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                      Text(stringResource(when {
+                        console -> R.string.ai_console_help
+                        router -> R.string.ai_router_help
+                        else -> R.string.ai_chatgpt_help
+                      }), style = MaterialTheme.typography.bodyMedium)
+                      Button(
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = {
+                          if (loginJob != null) {
+                            loginJob?.cancel()
+                            loginJob = null
+                            return@Button
+                          }
+                          loginStatus = null
+                          val target = provider
+                          loginJob = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+                            try {
+                              fun open(url: String) {
+                                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+                              }
+                              when {
+                                console -> open("https://opencode.ai/console")
+                                connected -> {
+                                  if (router) preferences.openrouterApiKey.set("") else aiService.browserLogin.disconnect()
+                                  preferences.selectedModelFor(target).set("")
+                                  preferences.availableModelsFor(target).set("[]")
+                                }
+                                else -> {
+                                  val credential = aiService.browserLogin.signIn(router, ::open)
+                                  if (router && preferences.openrouterApiKey.get().isBlank()) {
+                                    preferences.openrouterApiKey.set(credential)
+                                  }
+                                }
+                              }
+                            } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+                              loginStatus = R.string.ai_login_error
+                            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                              throw cancel
+                            } catch (_: Exception) {
+                              loginStatus = R.string.ai_login_error
+                            } finally {
+                              if (loginJob == coroutineContext[kotlinx.coroutines.Job]) loginJob = null
+                            }
+                          }
+                          loginJob?.start()
+                        },
+                      ) {
+                        Text(stringResource(when {
+                          loginJob != null -> android.R.string.cancel
+                          connected -> R.string.ai_disconnect
+                          console -> R.string.ai_console_open
+                          router -> R.string.ai_router_signin
+                          else -> R.string.ai_chatgpt_signin
+                        }))
+                      }
+                      loginStatus?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+                    }
+                  }
+                }
+              }
+
+              if (apiKeyInfo != null) item {
                 PreferenceCard {
                   if (isCustomProvider) {
                     ExpressivePreferenceItem {
@@ -1033,6 +1109,16 @@ object AiIntegrationScreen : ScrollableSettingsScreen {
 
             item {
               PreferenceCard {
+                val voiceControls by preferences.voiceControls.collectAsState()
+                SwitchPreference(
+                  modifier = Modifier.settingsSearchTarget(R.string.voice_controls),
+                  value = voiceControls,
+                  onValueChange = preferences.voiceControls::set,
+                  title = { Text(androidx.compose.ui.res.stringResource(R.string.voice_controls)) },
+                  summary = { Text(androidx.compose.ui.res.stringResource(R.string.voice_controls_summary)) },
+                )
+                PreferenceDivider()
+
                 val sttProviders = listOf(AiProvider.GROQ, AiProvider.OPENAI, AiProvider.OPENROUTER, AiProvider.CUSTOM_OPENAI)
                 val sttProvider by preferences.sttProvider.collectAsState()
                 val sttModel by preferences.sttModelFor(sttProvider).collectAsState()

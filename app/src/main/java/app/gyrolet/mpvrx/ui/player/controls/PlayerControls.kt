@@ -2690,6 +2690,7 @@ fun PlayerControls(
         if (showControlsDrawer) {
           PlayerButtonTheme {
             PlayerControlDrawer(
+              viewModel = viewModel,
               buttons = playerDrawerButtons,
               activeButtons = activePlayerDrawerButtons,
               controlsVisible =

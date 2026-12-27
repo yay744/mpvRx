@@ -3618,4 +3618,25 @@
   <string name="popup_play_toggle_controls">Show or hide popup controls</string>
   <string name="popup_play_seek">Seek playback</string>
   <string name="toast_media_file_missing">This file no longer exists; the list will refresh.</string>
+  <string name="voice_controls">Online voice controls</string>
+  <string name="voice_controls_summary">Adds a microphone to the player Controls drawer. Recordings go to your speech provider and transcripts go to your AI model. Uses the same speech settings as subtitles. Provider charges may apply.</string>
+  <string name="voice_hint">Try “Switch to Japanese audio, enable English subtitles and rewind 10 seconds.” You can also pause, play or change speed.</string>
+  <string name="voice_privacy">Audio goes to %1$s. Text goes to %2$s. Playback pauses while listening.</string>
+  <string name="voice_start">Start listening</string>
+  <string name="voice_send">Stop and send</string>
+  <string name="voice_listening">Listening… Stops automatically after silence or 12 seconds.</string>
+  <string name="voice_wait">Transcribing…</string>
+  <string name="voice_thinking">Interpreting…</string>
+  <string name="voice_error">Could not process speech. Check your connection, providers, keys and models.</string>
+  <string name="voice_mic_error">Microphone unavailable. Check permission and try again.</string>
+  <string name="voice_empty">No speech detected. Try again.</string>
+  <string name="voice_invalid">Unsupported command or track unavailable. Nothing changed.</string>
+  <string name="ai_chatgpt_signin">Continue with ChatGPT</string>
+  <string name="ai_chatgpt_help">Use an eligible ChatGPT plan for text requests. Approve plan access in your browser, then return here. Voice transcription uses a separate speech provider.</string>
+  <string name="ai_router_signin">Connect OpenRouter</string>
+  <string name="ai_router_help">Authorize a key in your browser or enter one below. Disconnecting removes the saved key from this app. Revoke it in OpenRouter to disable it everywhere.</string>
+  <string name="ai_console_open">Open OpenCode Console</string>
+  <string name="ai_console_help">Sign in to the OpenCode console, create a Zen API key and paste it below.</string>
+  <string name="ai_disconnect">Disconnect from this device</string>
+  <string name="ai_login_error">Could not connect. Check your account permissions and network, then try again.</string>
 </resources>

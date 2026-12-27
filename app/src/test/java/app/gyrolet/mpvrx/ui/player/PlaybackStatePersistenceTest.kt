@@ -18,6 +18,32 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlaybackStatePersistenceTest {
+  @Test
+  fun browserLoginChecksCallbackBindingBeforeTokenExchange() {
+    fun result(query: String) = app.gyrolet.mpvrx.repository.ai.parseLoginCallback(
+      "GET /auth/callback?$query HTTP/1.1", "/auth/callback", "expected",
+    )
+    assertEquals("abc", result("state=expected&code=abc")?.queryParameter("code"))
+    assertEquals(null, result("state=other&code=abc"))
+    assertEquals(null, result("state=expected&state=other&code=abc"))
+    assertEquals(null, result("state=expected&code=abc&code=def"))
+    assertEquals(null, result("state=expected&code=abc&error=access_denied"))
+    assertEquals(null, app.gyrolet.mpvrx.repository.ai.parseLoginCallback(
+      "GET /callback/other?code=abc HTTP/1.1", "/callback/expected", null,
+    ))
+  }
+
+  @Test
+  fun voiceCommandsAreBoundedAndRejectPartialPlans() {
+    assertEquals(
+      VoicePlaybackPlan(play = true, audio = "ja", subtitles = "en", seek = -10),
+      VoicePlaybackPlan.parse("audio ja, subtitles en, seek -10, play"),
+    )
+    assertEquals(VoicePlaybackPlan(speed = 1.5f, subtitles = "off"), VoicePlaybackPlan.parse("speed 1.5, subtitles off"))
+    listOf("play, pause", "seek 99999", "audio en, delete", "speed NaN", "play; quit", "seek 0", "audio",
+      "play, seek 5, speed 2, subtitles off, audio ja").forEach { assertEquals(null, VoicePlaybackPlan.parse(it)) }
+  }
+
   private fun snapshot(reachedEnd: Boolean = false) =
     PlaybackStateSnapshot(
       mediaIdentifier = "episode",

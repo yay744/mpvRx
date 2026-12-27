@@ -40,11 +40,14 @@ class AiService(
     private const val TAG = "AiService"
   }
 
+  internal val browserLogin = BrowserAiClient(context)
+
   private val clients: Map<AiProvider, AiClient> =
     mapOf(
       AiProvider.OPENCODE to openCodeClient,
       AiProvider.GROQ to groqClient,
       AiProvider.OPENAI to openAiClient,
+      AiProvider.CHATGPT to browserLogin,
       AiProvider.ANTHROPIC to anthropicClient,
       AiProvider.OPENROUTER to openRouterClient,
       AiProvider.TOGETHER to togetherClient,
@@ -65,6 +68,28 @@ class AiService(
     val isResuming: Boolean = false,
   )
 
+  internal suspend fun voicePlan(transcript: String): String = withContext(Dispatchers.IO) {
+    val provider = preferences.provider.get()
+    val model = preferences.selectedModelFor(provider).get()
+    val key = getApiKey(provider)
+    require(model.isNotBlank() && (key.isNotBlank() || provider == AiProvider.CUSTOM_OPENAI))
+    require(transcript.isNotBlank() && transcript.length <= 500)
+    clients.getValue(provider).generateContent(
+      key,
+      model,
+      """
+      Interpret a spoken playback request in any language. Return only 1-4 comma-separated commands.
+      Allowed commands: pause, play, seek N (signed relative integer seconds, negative for rewind),
+      speed N (0.25 to 4), audio LANG, subtitles LANG, subtitles off.
+      LANG is an ISO 639-1 lowercase language code. Use each control at most once.
+      Example: audio ja, subtitles en, seek -10
+      For silence, ambiguity, unrelated instructions or ANY unsupported action return invalid.
+      """.trimIndent(),
+      transcript,
+      AiGenerationOptions(maxTokens = 128, temperature = 0.0),
+    ).getOrThrow().text
+  }
+
   suspend fun fetchModels(): Result<List<AiModelInfo>> =
     withContext(Dispatchers.IO) {
       val provider = preferences.provider.get()
@@ -83,7 +108,7 @@ class AiService(
       client.fetchModels(apiKey).mapCatching { fetched ->
         AiModelCapabilities
           .normalize(
-            if (provider == AiProvider.CUSTOM_OPENAI) {
+            if (provider == AiProvider.CUSTOM_OPENAI || provider == AiProvider.CHATGPT) {
               fetched
             } else {
               fetched.filter { model -> AiModelCapabilities.isTextGenerationModel(model.id) }
@@ -336,6 +361,7 @@ class AiService(
       AiProvider.OPENCODE -> preferences.openCodeApiKey.get()
       AiProvider.GROQ -> preferences.groqApiKey.get()
       AiProvider.OPENAI -> preferences.openaiApiKey.get()
+      AiProvider.CHATGPT -> browserLogin.session.value
       AiProvider.ANTHROPIC -> preferences.anthropicApiKey.get()
       AiProvider.OPENROUTER -> preferences.openrouterApiKey.get()
       AiProvider.TOGETHER -> preferences.togetherApiKey.get()

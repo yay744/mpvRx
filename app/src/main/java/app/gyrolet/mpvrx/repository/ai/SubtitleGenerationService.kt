@@ -162,7 +162,7 @@ class SubtitleGenerationService(
       }
     }
 
-  private suspend fun transcribe(
+  internal suspend fun transcribe(
     audioFile: File,
     language: String?,
   ): Result<SpeechTranscript> {
