@@ -1896,7 +1896,7 @@ class PlayerActivity :
           val switched = shownAudioLayout != null && shownAudioLayout != audioLayout
           shownAudioLayout = audioLayout
           if (audioLayout) {
-            // The music player never holds a video brightness override and keeps its controls up.
+            // Keep the current window override across presentation switches for the same media.
             applyPlaybackBrightnessPolicy(isAudio = true)
             viewModel.showControls()
           } else if (switched) {
@@ -2142,6 +2142,7 @@ class PlayerActivity :
       return
     }
 
+    reapplyPlaybackBrightnessOverride()
     // Some keyguards report unlocked only after onStart/onResume and SCREEN_ON have returned.
     restoreForegroundVideoAndAmbientIfUnlocked()
     // Restore bars requested with controls after keyguard, dialogs and OEM immersive resets.
@@ -2173,6 +2174,7 @@ class PlayerActivity :
     clearPopupHandoffFrame()
     releaseRendererRecoveryWakeLock()
     Log.d(TAG, "PlayerActivity onDestroy")
+    if (isFinishing && !isChangingConfigurations) viewModel.resetBrightnessToSystem()
     val ownsPlaybackSession = ownsPlaybackSession()
     val playbackWasInitialized = mpvInitialized
     if (ownsPlaybackSession && playbackWasInitialized && wasInPipMode && !isChangingConfigurations) {
@@ -2916,7 +2918,7 @@ class PlayerActivity :
       // foreground. It is unregistered in onStop(). See issue 2.3.
       registerScreenStateReceiver()
 
-      applyPlaybackBrightnessPolicy()
+      applyPlaybackBrightnessPolicy(isAudio = isCurrentMediaKnownAudio())
 
       if (!isInPictureInPictureMode) {
         if (!pendingPipExitResolution) wasInPipMode = false
@@ -4393,7 +4395,13 @@ class PlayerActivity :
     super.onResume()
     app.gyrolet.mpvrx.ui.preferences.LauncherIconManager
       .refreshTaskIcon(this)
+    reapplyPlaybackBrightnessOverride()
     onPlaybackResumed()
+  }
+
+  private fun reapplyPlaybackBrightnessOverride() {
+    if (isTelevision || isAudioLayoutShown()) return
+    viewModel.reapplyBrightnessOverride()
   }
 
   private fun onPlaybackResumed() {
@@ -6772,7 +6780,10 @@ class PlayerActivity :
     // A new media launch drops the rotation picked for the previous video.
     PlayerOrientationPolicy.manualOrientation = null
     applyInitialVideoOrientation(intent)
-    applyPlaybackBrightnessPolicy(isAudio = isCurrentMediaKnownAudio())
+    applyPlaybackBrightnessPolicy(
+      isAudio = isCurrentMediaKnownAudio(),
+      isNewVideo = !isCurrentMediaKnownAudio(),
+    )
     if (!beginMediaRequest()) return
     cancelPlaybackLoadRecovery()
     pendingSavedPlaylistSelection = null
@@ -7998,20 +8009,19 @@ class PlayerActivity :
       uri.scheme.equals("content", ignoreCase = true) &&
       runCatching { contentResolver.getType(uri) }.getOrNull()?.startsWith("audio/") == true
 
-  private fun applyPlaybackBrightnessPolicy(isAudio: Boolean = isAudioLayoutShown()) {
-    if (isTelevision || isAudio || !playerPreferences.rememberBrightness.get()) {
-      // Audio playback must never hold a per-window video brightness override. Resetting to
-      // BRIGHTNESS_OVERRIDE_NONE also restores the system brightness slider immediately.
-      viewModel.resetBrightnessToSystem()
+  private fun applyPlaybackBrightnessPolicy(
+    isAudio: Boolean = isAudioLayoutShown(),
+    isNewVideo: Boolean = false,
+  ) {
+    if (isTelevision || isAudio) return
+
+    if (!playerPreferences.rememberBrightness.get()) {
+      if (isNewVideo) viewModel.resetBrightnessToSystem()
       return
     }
 
     val brightness = playerPreferences.defaultBrightness.get()
-    if (brightness == BRIGHTNESS_NOT_SET) {
-      viewModel.resetBrightnessToSystem()
-    } else {
-      viewModel.changeBrightnessTo(brightness)
-    }
+    if (brightness != BRIGHTNESS_NOT_SET) viewModel.changeBrightnessTo(brightness)
   }
 
   // ==================== Key Event Handling ====================

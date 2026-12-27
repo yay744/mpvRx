@@ -2376,6 +2376,7 @@ class PlayerViewModel(
           .normalize(0f, 255f, 0f, 1f)
       }.getOrElse { 0f },
     )
+  private var hasBrightnessOverride = false
 
   val sheetShown = MutableStateFlow(Sheets.None)
 
@@ -6866,11 +6867,21 @@ class PlayerViewModel(
         screenBrightness = coercedBrightness.coerceIn(0f, 1f)
       }
     currentBrightness.value = coercedBrightness
+    hasBrightnessOverride = true
 
     // Save brightness to preferences if enabled
     if (playerPreferences.rememberBrightness.get()) {
       playerPreferences.defaultBrightness.set(coercedBrightness)
     }
+  }
+
+  fun reapplyBrightnessOverride() {
+    if (!hasBrightnessOverride) return
+    val currentHost = host ?: return
+    currentHost.hostWindow.attributes =
+      currentHost.hostWindow.attributes.apply {
+        screenBrightness = currentBrightness.value.coerceIn(0f, 1f)
+      }
   }
 
   fun displayBrightnessSlider() {
@@ -6879,10 +6890,8 @@ class PlayerViewModel(
   }
 
   /**
-   * Resets the window brightness to follow the system. Used when "remember brightness"
-   * is disabled so playback adheres to the device's current brightness (including
-   * auto-brightness) instead of being forced to the manual SCREEN_BRIGHTNESS value,
-   * which is wrong/dimmer when auto-brightness is active.
+   * Resets the window brightness to follow the system for a new video when remembering is
+   * disabled, or when the player Activity is actually finishing.
    */
   fun resetBrightnessToSystem() {
     val systemBrightness =
@@ -6892,6 +6901,7 @@ class PlayerViewModel(
           .coerceIn(0f, 255f) / 255f
       }.getOrNull() ?: 0f
     currentBrightness.value = systemBrightness
+    hasBrightnessOverride = false
     val currentHost = host ?: return
     val _ =
       runCatching {
